@@ -2,11 +2,20 @@ package models
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 
 	tea "charm.land/bubbletea/v2"
 )
+
+func trimLastRune(s string) string {
+	if s == "" {
+		return ""
+	}
+	_, size := utf8.DecodeLastRuneInString(s)
+	return s[:len(s)-size]
+}
 
 var (
 	selectedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("42"))

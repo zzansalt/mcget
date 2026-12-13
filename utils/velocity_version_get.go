@@ -3,39 +3,13 @@ package util
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 )
 
-type velocityVersionResponse struct {
-	Versions []struct {
-		Version struct {
-			ID string `json:"id"`
-		} `json:"version"`
-	} `json:"versions"`
-}
-
-type velocityBuildsResponse struct {
-	Builds []int `json:"builds"`
-}
-
-type velocityBuildDetailsResponse struct {
-	Downloads map[string]struct {
-		Name      string `json:"name"`
-		Size      int64  `json:"size"`
-		Checksums struct {
-			SHA256 string `json:"sha256"`
-		} `json:"checksums"`
-		URL string `json:"url"`
-	} `json:"downloads"`
-}
-
-// GetVelocityVersions fetches the list of PaperMC versions (latest first).
+// GetVelocityVersions fetches the list of Velocity versions (latest first).
 func GetVelocityVersions() ([]string, error) {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
@@ -171,66 +145,4 @@ func GetVelocityBuildDetails(version string, build string) (*BuildDetails, error
 		SHA256: dlInfo.Checksums.SHA256,
 		URL:    dlInfo.URL,
 	}, nil
-}
-
-// DownloadFile downloads a URL to a target destination, notifying progress via progressChan.
-func velocityDownloadFile(url string, destPath string, progressChan chan<- int64) error {
-	dir := filepath.Dir(destPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-
-	out, err := os.Create(destPath)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	client := &http.Client{}
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "mcget/1.0.0")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("bad status: %s", resp.Status)
-	}
-
-	buf := make([]byte, 32*1024)
-	var written int64
-	for {
-		nr, er := resp.Body.Read(buf)
-		if nr > 0 {
-			nw, ew := out.Write(buf[0:nr])
-			if nw > 0 {
-				written += int64(nw)
-				if progressChan != nil {
-					progressChan <- written
-				}
-			}
-			if ew != nil {
-				err = ew
-				break
-			}
-			if nr != nw {
-				err = io.ErrShortWrite
-				break
-			}
-		}
-		if er != nil {
-			if er != io.EOF {
-				err = er
-			}
-			break
-		}
-	}
-
-	return err
 }

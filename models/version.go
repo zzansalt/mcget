@@ -28,29 +28,9 @@ func NewVersionModel(state *AppState) versionModel {
 	}
 }
 
-func fetchPaperVersionsCmd() tea.Cmd {
-	return func() tea.Msg {
-		v, err := util.GetPaperVersions()
-		if err != nil {
-			return errMsg{err}
-		}
-		return versionsMsg(v)
-	}
-}
-
 func fetchServerVersionsCmd(server string) tea.Cmd {
 	return func() tea.Msg {
 		v, err := util.GetServerVersions(server)
-		if err != nil {
-			return errMsg{err}
-		}
-		return versionsMsg(v)
-	}
-}
-
-func fetchVelocityVersionsCmd() tea.Cmd {
-	return func() tea.Msg {
-		v, err := util.GetVelocityVersions()
 		if err != nil {
 			return errMsg{err}
 		}
@@ -132,16 +112,16 @@ func (m versionModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.filterText = ""
 				m.cursor = 0
 			case "backspace":
-				if len(m.filterText) > 0 {
-					m.filterText = m.filterText[:len(m.filterText)-1]
+				if m.filterText != "" {
+					m.filterText = trimLastRune(m.filterText)
 					m.cursor = 0
 				}
 			case "space":
 				m.filterText += " "
 				m.cursor = 0
 			default:
-				if len(key) == 1 {
-					m.filterText += key
+				if msg.Text != "" {
+					m.filterText += msg.Text
 					m.cursor = 0
 				}
 			}
@@ -199,11 +179,8 @@ func (m versionModel) View() tea.View {
 		return tea.NewView(fmt.Sprintf(tr(m.state, "versions.error"), m.err))
 	}
 
-	titleKey := "versions.paper_title"
-	if m.state.Bukkit == "velocity" {
-		titleKey = "versions.velocity_title"
-	}
-	s := tr(m.state, titleKey) + "\n"
+	serverLabel := tr(m.state, "server."+m.state.Bukkit)
+	s := tr(m.state, "versions.title", serverLabel) + "\n"
 	if m.filterText != "" {
 		s += fmt.Sprintf(tr(m.state, "versions.filtering"), m.filterText) + "\n\n"
 	} else {

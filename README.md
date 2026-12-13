@@ -6,7 +6,6 @@
 
 - Go 1.25 or later to build from source.
 - An internet connection to retrieve server versions, builds, and files.
-- Java available on `PATH` when installing Forge, NeoForge, or Fabric servers.
 - For the folder picker: PowerShell on Windows, AppleScript (`osascript`) on macOS, or `zenity`/`kdialog` on Linux. You can enter a folder path manually if a Linux picker is unavailable.
 
 ## Run from source
@@ -34,7 +33,7 @@ On Windows, use `go build -o mcget.exe .`.
 
 Press `q` to cancel an active download or return to the previous menu. The language can be changed from **Language**; English is the default. Locale strings are stored in `models/locales/en.json` and `models/locales/ko.json`.
 
-Forge, NeoForge, and Fabric use their installers to create server files in the selected folder. Forge and NeoForge installers may create platform run scripts instead of a standalone server JAR. SHA-256 is checked when the provider publishes a checksum.
+Fabric downloads a runnable server launcher JAR directly. For runnable server JARs (Paper, Velocity, Spigot, Purpur, Fabric), `mcget` optionally creates `run.bat` and `run.sh` with custom JVM flags. For Forge and NeoForge, `mcget` asks whether to run the installer automatically (`java -jar <installer>.jar --installServer`, requires Java on `PATH`) or download the installer JAR only. SHA-256 is checked when the provider publishes a checksum.
 
 ## License
 
@@ -50,7 +49,6 @@ This project is licensed under the MIT License. See [LICENSE](LICENSE).
 
 - 소스에서 빌드하려면 Go 1.25 이상이 필요합니다.
 - 서버 버전과 파일 정보를 가져오려면 인터넷 연결이 필요합니다.
-- Forge, NeoForge, Fabric 서버를 설치하려면 `PATH`에서 Java를 찾을 수 있어야 합니다.
 - 폴더 선택 대화상자는 Windows에서 PowerShell, macOS에서 `osascript`, Linux에서 `zenity` 또는 `kdialog`를 사용합니다. Linux에서 대화상자를 사용할 수 없으면 경로를 직접 입력할 수 있습니다.
 
 ## 소스에서 실행
@@ -78,7 +76,7 @@ Windows에서는 `go build -o mcget.exe .`를 사용합니다.
 
 다운로드 중 `q`를 누르면 취소할 수 있습니다. **Language** 메뉴에서 언어를 바꿀 수 있으며 기본 언어는 영어입니다. 번역 문구는 `models/locales/en.json`과 `models/locales/ko.json`에 있습니다.
 
-Forge, NeoForge, Fabric은 각 설치 프로그램으로 선택한 폴더에 서버 파일을 설치합니다. Forge와 NeoForge는 단독 서버 JAR 대신 운영체제별 실행 스크립트를 만들 수 있습니다. 제공자가 체크섬을 공개한 경우 SHA-256을 검증합니다.
+Fabric은 바로 실행 가능한 서버 런처 JAR을 직접 다운로드합니다. 바로 실행 가능한 서버(Paper, Velocity, Spigot, Purpur, Fabric)는 선택적으로 JVM 플래그를 적용한 `run.bat`, `run.sh`를 함께 생성할 수 있습니다. Forge와 NeoForge는 다운로드 후 `java -jar <설치파일>.jar --installServer`로 자동 설치할지(`PATH`에 Java 필요), 설치 파일만 받을지 선택할 수 있습니다. 제공자가 체크섬을 공개한 경우 SHA-256을 검증합니다.
 
 ## 라이선스
 

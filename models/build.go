@@ -32,29 +32,9 @@ func NewBuildModel(state *AppState) buildModel {
 	}
 }
 
-func fetchPaperBuildsCmd(version string) tea.Cmd {
-	return func() tea.Msg {
-		v, err := util.GetPaperBuilds(version)
-		if err != nil {
-			return errMsg{err}
-		}
-		return buildsMsg(v)
-	}
-}
-
 func fetchServerBuildsCmd(server, version string) tea.Cmd {
 	return func() tea.Msg {
 		v, err := util.GetServerBuilds(server, version)
-		if err != nil {
-			return errMsg{err}
-		}
-		return buildsMsg(v)
-	}
-}
-
-func fetchVelocityBuildsCmd(version string) tea.Cmd {
-	return func() tea.Msg {
-		v, err := util.GetVelocityBuilds(version)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -136,16 +116,16 @@ func (m buildModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.filterText = ""
 				m.cursor = 0
 			case "backspace":
-				if len(m.filterText) > 0 {
-					m.filterText = m.filterText[:len(m.filterText)-1]
+				if m.filterText != "" {
+					m.filterText = trimLastRune(m.filterText)
 					m.cursor = 0
 				}
 			case "space":
 				m.filterText += " "
 				m.cursor = 0
 			default:
-				if len(key) == 1 {
-					m.filterText += key
+				if msg.Text != "" {
+					m.filterText += msg.Text
 					m.cursor = 0
 				}
 			}

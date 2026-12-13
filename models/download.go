@@ -15,7 +15,8 @@ import (
 
 type progressMsg int64
 type downloadDoneMsg struct {
-	err error
+	scripts []string
+	err     error
 }
 type progressClosedMsg struct{}
 
@@ -43,14 +44,16 @@ type downloadModel struct {
 	cancelRequested  bool
 	skipped          bool
 	finalPath        string
-	installActive    bool
+	scriptOpts       util.StartScriptOptions
+	scripts          []string
 }
 
-func NewDownloadModel(state *AppState, destDir string) downloadModel {
+func NewDownloadModel(state *AppState, destDir string, scriptOpts util.StartScriptOptions) downloadModel {
 	return downloadModel{
-		state:   state,
-		destDir: destDir,
-		loading: true,
+		state:      state,
+		destDir:    destDir,
+		scriptOpts: scriptOpts,
+		loading:    true,
 	}
 }
 
@@ -84,8 +87,7 @@ func (m downloadModel) Init() tea.Cmd {
 func (m downloadModel) startDownload(path string, overwrite bool) (tea.Model, tea.Cmd) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
-	install := len(m.details.InstallArgs) > 0
-	if install {
+	if m.scriptOpts.AutoInstall {
 		m.finalPath = m.destDir
 	} else {
 		m.finalPath = path
@@ -93,17 +95,20 @@ func (m downloadModel) startDownload(path string, overwrite bool) (tea.Model, te
 	m.progressChan = make(chan int64, 100)
 	m.doneChan = make(chan downloadDoneMsg, 1)
 	m.downloading = true
-	m.installActive = install
 	return m, tea.Batch(
 		func() tea.Msg {
-			var result downloadDoneMsg
-			if install {
-				result.err = runServerInstaller(ctx, m.destDir, m.details, m.state.Bukkit, m.progressChan)
+			var scripts []string
+			var err error
+			if m.scriptOpts.AutoInstall {
+				err = runServerInstaller(ctx, m.destDir, m.details, m.state.Bukkit, m.progressChan)
 			} else {
-				result.err = util.DownloadFile(ctx, m.details.URL, path, m.details.SHA256, overwrite, m.progressChan)
+				err = util.DownloadFile(ctx, m.details.URL, path, m.details.SHA256, overwrite, m.progressChan)
+				if err == nil && m.scriptOpts.Create {
+					scripts, err = util.CreateStartScripts(m.state.Bukkit, path, m.scriptOpts)
+				}
 			}
 			close(m.progressChan)
-			m.doneChan <- result
+			m.doneChan <- downloadDoneMsg{scripts: scripts, err: err}
 			return nil
 		},
 		listenToProgress(m.progressChan),
@@ -120,6 +125,7 @@ func runServerInstaller(ctx context.Context, destDir string, details *util.Build
 		return err
 	}
 	defer os.RemoveAll(workDir)
+
 	installerPath := filepath.Join(workDir, details.Name)
 	if err := util.DownloadFile(ctx, details.URL, installerPath, details.SHA256, false, progress); err != nil {
 		return err
@@ -128,11 +134,7 @@ func runServerInstaller(ctx context.Context, destDir string, details *util.Build
 	if err != nil {
 		return fmt.Errorf("Java is required to install %s; install a supported Java runtime first", server)
 	}
-	args := append([]string{"-jar", installerPath}, details.InstallArgs...)
-	if server == "fabric" {
-		args = append(args, "-dir", destDir)
-	}
-	cmd := exec.CommandContext(ctx, java, args...)
+	cmd := exec.CommandContext(ctx, java, "-jar", installerPath, "--installServer")
 	cmd.Dir = destDir
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -159,14 +161,11 @@ func (m downloadModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.totalBytes = msg.details.Size
 		m.details = msg.details
 		destPath := filepath.Join(m.destDir, m.fileName)
-		if len(msg.details.InstallArgs) == 0 {
+		if !m.scriptOpts.AutoInstall {
 			if _, err := os.Stat(destPath); err == nil {
 				m.confirmOverwrite = true
 				return m, nil
 			}
-		}
-		if len(msg.details.InstallArgs) > 0 {
-			return m.startDownload(destPath, false)
 		}
 		return m.startDownload(destPath, false)
 
@@ -181,6 +180,7 @@ func (m downloadModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.downloading = false
 		m.done = true
 		m.err = msg.err
+		m.scripts = msg.scripts
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -302,7 +302,7 @@ func (m downloadModel) View() tea.View {
 
 		s += fmt.Sprintf(tr(m.state, "download.progress"), bar, percent*100)
 		s += fmt.Sprintf(tr(m.state, "download.bytes"), float64(m.downloadedBytes)/(1024*1024), float64(m.totalBytes)/(1024*1024))
-		if m.installActive {
+		if m.scriptOpts.AutoInstall {
 			s += tr(m.state, "download.install_wait")
 		} else {
 			s += tr(m.state, "download.wait")
@@ -310,13 +310,17 @@ func (m downloadModel) View() tea.View {
 	} else if m.done && m.skipped {
 		s += tr(m.state, "download.skipped")
 	} else if m.done {
-		if m.installActive {
+		if m.scriptOpts.AutoInstall {
 			s += fmt.Sprintf(tr(m.state, "download.success_installed"), m.finalPath)
 		} else if m.details.SHA256 == "" {
 			s += fmt.Sprintf(tr(m.state, "download.success_no_hash"), m.finalPath)
 		} else {
 			s += fmt.Sprintf(tr(m.state, "download.success"), m.finalPath)
 		}
+		if len(m.scripts) > 0 {
+			s += fmt.Sprintf(tr(m.state, "download.scripts"), strings.Join(m.scripts, ", "))
+		}
+		s += tr(m.state, "download.return_hint")
 	}
 
 	return tea.NewView(s)

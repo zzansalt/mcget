@@ -188,8 +188,11 @@ func DownloadFile(ctx context.Context, url string, destPath string, expectedSHA2
 	}
 	tmpPath := tmp.Name()
 	keepTemp := false
+	tmpClosed := false
 	defer func() {
-		tmp.Close()
+		if !tmpClosed {
+			tmp.Close()
+		}
 		if !keepTemp {
 			os.Remove(tmpPath)
 		}
@@ -270,6 +273,11 @@ func DownloadFile(ctx context.Context, url string, destPath string, expectedSHA2
 		_ = backup.Close()
 		_ = os.Remove(backupPath)
 		if _, statErr := os.Stat(destPath); statErr == nil {
+			// Windows cannot rename an open file, so close the temp handle first.
+			if err := tmp.Close(); err != nil {
+				return err
+			}
+			tmpClosed = true
 			if err := os.Rename(destPath, backupPath); err != nil {
 				return fmt.Errorf("could not replace existing file: %w", err)
 			}
@@ -291,6 +299,7 @@ func DownloadFile(ctx context.Context, url string, destPath string, expectedSHA2
 			_ = os.Remove(destPath)
 			return err
 		}
+		tmpClosed = true
 		if err := os.Remove(tmpPath); err != nil {
 			_ = os.Remove(destPath)
 			return err

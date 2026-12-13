@@ -9,6 +9,9 @@ import (
 )
 
 func main() {
+	restoreConsole := configureConsole()
+	defer restoreConsole()
+
 	state := &models.AppState{Language: "en"}
 
 	p := tea.NewProgram(models.NewMenuModel(state))

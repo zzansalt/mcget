@@ -44,6 +44,7 @@ func openFolderPicker() (string, error) {
 	switch runtime.GOOS {
 	case "windows":
 		cmdStr := `
+		[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 		Add-Type -AssemblyName System.Windows.Forms
 		$d = New-Object System.Windows.Forms.FolderBrowserDialog
 		$d.Description = "Select Installation Directory for Minecraft Server"
@@ -56,7 +57,7 @@ func openFolderPicker() (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("PowerShell was not found")
 		}
-		cmd = exec.Command(powershell, "-NoProfile", "-Command", cmdStr)
+		cmd = exec.Command(powershell, "-NoProfile", "-STA", "-Command", cmdStr)
 	case "darwin":
 		cmd = exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "Select Installation Directory for Minecraft Server")`)
 	case "linux":
@@ -80,6 +81,9 @@ func openFolderPicker() (string, error) {
 	}
 
 	path := strings.TrimSpace(string(out))
+	if path != "" {
+		path = filepath.Clean(path)
+	}
 	return path, nil
 }
 
@@ -92,6 +96,11 @@ func (m lastCheckModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "enter":
 				trimmed := strings.TrimSpace(m.inputText)
 				if trimmed != "" {
+					if trimmed == "~" || strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, `~\`) {
+						if home, err := os.UserHomeDir(); err == nil {
+							trimmed = filepath.Join(home, trimmed[1:])
+						}
+					}
 					abs, err := filepath.Abs(trimmed)
 					if err == nil {
 						m.destDir = abs
@@ -103,14 +112,14 @@ func (m lastCheckModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "esc":
 				m.inputMode = false
 			case "backspace":
-				if len(m.inputText) > 0 {
-					m.inputText = m.inputText[:len(m.inputText)-1]
+				if m.inputText != "" {
+					m.inputText = trimLastRune(m.inputText)
 				}
 			case "space":
 				m.inputText += " "
 			default:
-				if len(key) == 1 {
-					m.inputText += key
+				if msg.Text != "" {
+					m.inputText += msg.Text
 				}
 			}
 		}
@@ -138,7 +147,7 @@ func (m lastCheckModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			selected := m.choices[m.cursor]
 			switch selected {
 			case "Download & Install":
-				newModel := NewDownloadModel(m.state, m.destDir)
+				newModel := NewScriptConfigModel(m.state, m.destDir)
 				return newModel, newModel.Init()
 
 			case "Select Folder (Folder Dialog)":

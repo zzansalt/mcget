@@ -93,7 +93,11 @@ func headDetails(downloadURL, fileName, checksumURL string) (*BuildDetails, erro
 	if name == "." || name == "/" || name == "" || name == "download" || name == "jar" {
 		name = fileName
 	}
-	details := &BuildDetails{Name: name, Size: resp.ContentLength, URL: downloadURL}
+	size := resp.ContentLength
+	if size < 0 {
+		size = 0
+	}
+	details := &BuildDetails{Name: name, Size: size, URL: downloadURL}
 	for _, header := range []string{"X-Checksum-Sha256", "X-Checksum-SHA256"} {
 		if sum := strings.TrimSpace(resp.Header.Get(header)); len(sum) == 64 {
 			details.SHA256 = sum
@@ -229,14 +233,14 @@ func GetFabricBuildDetails(version, build string) (*BuildDetails, error) {
 	if installer == "" {
 		return nil, fmt.Errorf("no stable Fabric installer is available")
 	}
-	u := "https://maven.fabricmc.net/net/fabricmc/fabric-installer/" + url.PathEscape(installer) + "/fabric-installer-" + url.PathEscape(installer) + ".jar"
-	name := "fabric-installer-" + installer + ".jar"
-	details, err := headDetails(u, name, "")
-	if err != nil {
-		return nil, err
-	}
-	details.InstallArgs = []string{"server", "-mcversion", version, "-loader", build, "-downloadMinecraft"}
-	return details, nil
+	u := fmt.Sprintf(
+		"https://meta.fabricmc.net/v2/versions/loader/%s/%s/%s/server/jar",
+		url.PathEscape(version),
+		url.PathEscape(build),
+		url.PathEscape(installer),
+	)
+	name := fmt.Sprintf("fabric-server-mc.%s-loader.%s-launcher.%s.jar", version, build, installer)
+	return headDetails(u, name, "")
 }
 
 type forgePromotions struct {
@@ -266,7 +270,7 @@ func GetForgeVersions() ([]string, error) {
 	for v := range set {
 		versions = append(versions, v)
 	}
-	sort.Slice(versions, func(i, j int) bool { return versions[i] > versions[j] })
+	sortMinecraftVersions(versions)
 	return versions, nil
 }
 
@@ -293,12 +297,7 @@ func GetForgeBuildDetails(version, build string) (*BuildDetails, error) {
 	forgeVersion := strings.TrimSuffix(strings.TrimSuffix(build, " (latest)"), " (recommended)")
 	artifact := version + "-" + forgeVersion
 	base := "https://maven.minecraftforge.net/net/minecraftforge/forge/" + url.PathEscape(artifact) + "/forge-" + url.PathEscape(artifact) + "-installer.jar"
-	details, err := headDetails(base, "forge-"+artifact+"-installer.jar", base+".sha256")
-	if err != nil {
-		return nil, err
-	}
-	details.InstallArgs = []string{"--installServer"}
-	return details, nil
+	return headDetails(base, "forge-"+artifact+"-installer.jar", base+".sha256")
 }
 
 type mavenMetadata struct {
@@ -362,7 +361,7 @@ func GetNeoForgeVersions() ([]string, error) {
 	for v := range set {
 		versions = append(versions, v)
 	}
-	sort.Slice(versions, func(i, j int) bool { return versions[i] > versions[j] })
+	sortMinecraftVersions(versions)
 	return versions, nil
 }
 
@@ -378,19 +377,14 @@ func GetNeoForgeBuilds(version string) ([]string, error) {
 			builds = append(builds, build)
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(builds)))
+	sortMinecraftVersions(builds)
 	return builds, nil
 }
 
 func GetNeoForgeBuildDetails(version, build string) (*BuildDetails, error) {
 	name := "neoforge-" + build + "-installer.jar"
 	u := "https://maven.neoforged.net/releases/net/neoforged/neoforge/" + url.PathEscape(build) + "/" + name
-	details, err := headDetails(u, name, u+".sha256")
-	if err != nil {
-		return nil, err
-	}
-	details.InstallArgs = []string{"--installServer"}
-	return details, nil
+	return headDetails(u, name, u+".sha256")
 }
 
 func GetSpigotVersions() ([]string, error) {
